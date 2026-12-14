@@ -20,4 +20,5 @@ for k,v in {'/*HLLIGHT*/':r('@highlightjs/cdn-assets/styles/github.min.css'),
  '/*MERMAID*/':nomap(r('mermaid/dist/mermaid.min.js'))}.items():
     assert t.count(k)==1,k; t=t.replace(k,lambda m=None:v) if False else t.replace(k,v)
 open('MD에디터.html','w').write(t)
+open('index.html','w').write(t)  # GitHub Pages 첫 화면
 print(len(t)/1e6,'MB')
