@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MD 뷰어 · 에디터</title>
+<style id="hl-light">/*HLLIGHT*/</style>
+<style id="hl-dark" media="not all">/*HLDARK*/</style>
+<style>/*KATEXCSS*/</style>
+<style>
+:root{
+  --bg:#ffffff; --bg2:#f6f7f9; --bg3:#eceef2; --fg:#1f2328; --fg2:#59636e; --bd:#d8dee4;
+  --accent:#2f6feb; --accent-bg:#e7efff; --dirty:#d97706; --code-bg:#f3f4f6;
+  --mono: ui-monospace, "Cascadia Code", "D2Coding", Consolas, "SF Mono", Menlo, monospace;
+  --sans: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body.dark{
+  --bg:#0f1115; --bg2:#161a20; --bg3:#1f242c; --fg:#e6e8eb; --fg2:#9aa4b1; --bd:#2c333d;
+  --accent:#5b9bff; --accent-bg:#1b2a44; --dirty:#f0a020; --code-bg:#1a1f27;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--fg);display:flex;flex-direction:column;font-size:14px}
+button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--bg3)}
+button.on{background:var(--accent-bg);color:var(--accent);border-color:transparent}
+button:disabled{opacity:.4;cursor:default;background:none}
+
+/* 상단 바 */
+#topbar{display:flex;align-items:center;gap:4px;padding:6px 10px;border-bottom:1px solid var(--bd);background:var(--bg2);flex-wrap:wrap}
+#topbar .sep{width:1px;height:20px;background:var(--bd);margin:0 6px}
+#topbar .grow{flex:1}
+#brand{font-weight:700;margin-right:8px;display:flex;align-items:center;gap:6px}
+#brand svg{width:18px;height:18px}
+.seg{display:flex;border:1px solid var(--bd);border-radius:7px;overflow:hidden}
+.seg button{border-radius:0;border:none;padding:5px 12px}
+#status{color:var(--fg2);font-size:12px;margin-left:6px}
+
+/* 탭 */
+#tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--bd);background:var(--bg2);min-height:34px}
+.tab{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;border-right:1px solid var(--bd);cursor:pointer;color:var(--fg2);max-width:240px;flex-shrink:0;user-select:none}
+.tab.active{background:var(--bg);color:var(--fg);box-shadow:inset 0 2px 0 var(--accent)}
+.tab .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab .dot{width:7px;height:7px;border-radius:50%;background:var(--dirty);display:none;flex-shrink:0}
+.tab.dirty .dot{display:block}
+.tab .x{padding:0 5px;border-radius:4px;opacity:.6;line-height:18px}
+.tab .x:hover{background:var(--bg3);opacity:1}
+
+/* 본문 */
+#main{flex:1;display:flex;min-height:0}
+#side{width:240px;border-right:1px solid var(--bd);background:var(--bg2);display:flex;flex-direction:column;min-height:0;flex-shrink:0}
+#side.hidden{display:none}
+#side h4{margin:0;padding:10px 12px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg2);display:flex;justify-content:space-between;align-items:center}
+#side h4 button{padding:1px 6px;font-size:11px;text-transform:none;letter-spacing:0}
+#filelist,#toc{overflow:auto;padding:0 6px 8px}
+#filelist{max-height:45%}
+#recent{padding:0 6px 6px}
+#toc{flex:1;border-top:1px solid var(--bd)}
+.fitem,.titem{padding:4px 8px;border-radius:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg2)}
+.fitem:hover,.titem:hover{background:var(--bg3);color:var(--fg)}
+.fitem.active{background:var(--accent-bg);color:var(--accent)}
+.fitem .dir{opacity:.6;font-size:12px}
+.empty-note{padding:4px 10px;color:var(--fg2);font-size:12px}
+#filter{margin:0 8px 6px;padding:5px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:12px}
+
+#work{flex:1;display:flex;min-width:0;position:relative}
+#editorWrap,#previewWrap{flex:1;min-width:0;display:flex;flex-direction:column}
+#editorWrap{border-right:1px solid var(--bd)}
+body.mode-view #editorWrap{display:none}
+body.mode-edit #previewWrap{display:none}
+body.mode-edit #editorWrap,body.mode-view #editorWrap{border-right:none}
+#edArea{flex:1;position:relative;min-height:0;background:var(--bg)}
+#editor,#backdrop{position:absolute;top:0;left:0;height:100%;margin:0;border:none;padding:20px 24px;font-family:var(--mono);font-size:14px;line-height:1.65;tab-size:2;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;letter-spacing:normal}
+#editor{width:100%;resize:none;outline:none;background:transparent;color:var(--fg);z-index:1;overflow-y:auto}
+#backdrop{color:transparent;overflow:hidden;pointer-events:none;z-index:0}
+#backdrop mark{background:rgba(250,204,21,.35);color:transparent;border-radius:2px}
+#backdrop mark.cur{background:rgba(249,115,22,.65)}
+body.dark #backdrop mark{background:rgba(250,204,21,.25)}
+body.dark #backdrop mark.cur{background:rgba(249,115,22,.6)}
+/* 편집 툴바 */
+#tb{display:flex;gap:1px;padding:4px 8px;border-bottom:1px solid var(--bd);background:var(--bg2);flex-wrap:wrap;align-items:center}
+#tb button{padding:3px 7px;min-width:28px;font-size:13px;color:var(--fg2)}
+#tb button:hover{color:var(--fg)}
+#tb .s{width:1px;height:16px;background:var(--bd);margin:0 4px}
+/* 찾기/바꾸기 */
+#find{display:none;flex-direction:column;gap:4px;padding:6px 8px;border-bottom:1px solid var(--bd);background:var(--bg2)}
+#find.open{display:flex}
+#find .row{display:flex;gap:4px;align-items:center}
+#find input[type=text]{flex:1;min-width:80px;padding:4px 8px;border:1px solid var(--bd);border-radius:5px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
+#find input.bad{border-color:#e5484d}
+#find button{padding:3px 8px;font-size:12px;border:1px solid var(--bd)}
+#find .tg{font-family:var(--mono);min-width:30px}
+#find #fcount{font-size:12px;color:var(--fg2);min-width:56px;text-align:center}
+#find:not(.rep) .reprow{display:none}
+/* 미리보기 확장 */
+.md .math-block{overflow-x:auto;margin:0 0 1em;text-align:center}
+.md .mermaid-box{margin:0 0 1em;text-align:center;overflow-x:auto}
+.md .mermaid-box svg{max-width:100%;height:auto}
+.md .mermaid-box.loading{color:var(--fg2);font-size:13px;padding:12px;border:1px dashed var(--bd);border-radius:8px}
+.md .render-err{color:#e5484d;font-family:var(--mono);font-size:12px;white-space:pre-wrap;text-align:left;border:1px solid #e5484d55;border-radius:8px;padding:10px}
+.autosave{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--fg2);cursor:pointer;padding:0 6px;user-select:none}
+#recent .fitem::before{content:"📁 ";}
+#preview{flex:1;overflow:auto;padding:28px 40px 80px}
+
+/* 웰컴 / 드롭 */
+#welcome{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:2}
+#welcome .box{text-align:center;border:2px dashed var(--bd);border-radius:16px;padding:48px 56px;max-width:520px}
+#welcome h2{margin:0 0 8px}
+#welcome p{color:var(--fg2);margin:6px 0 20px;line-height:1.6}
+#welcome .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#welcome .btns button{border:1px solid var(--bd);padding:8px 16px}
+#wRecent{margin-top:18px;display:flex;flex-direction:column;gap:4px;align-items:center}
+#wRecent .lbl{font-size:12px;color:var(--fg2)}
+#wRecent button{color:var(--accent)}
+#welcome .btns button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+#welcome kbd,.kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--bd);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--bg2)}
+#dropmask{position:fixed;inset:0;background:rgba(47,111,235,.12);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;z-index:50;font-size:20px;font-weight:600;color:var(--accent);pointer-events:none}
+body.dragging #dropmask{display:flex}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2328;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
+#toast.show{opacity:.95}
+
+/* 마크다운 스타일 */
+.md{max-width:860px;margin:0 auto;line-height:1.75;font-size:15.5px;word-break:keep-all;overflow-wrap:anywhere}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:1.6em 0 .6em;line-height:1.3;font-weight:700}
+.md h1{font-size:2em;padding-bottom:.3em;border-bottom:1px solid var(--bd)}
+.md h2{font-size:1.5em;padding-bottom:.25em;border-bottom:1px solid var(--bd)}
+.md h3{font-size:1.25em}.md h4{font-size:1.05em}
+.md>*:first-child{margin-top:0}
+.md p,.md ul,.md ol,.md blockquote,.md table,.md pre{margin:0 0 1em}
+.md a{color:var(--accent);text-decoration:none}.md a:hover{text-decoration:underline}
+.md code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.15em .4em;border-radius:5px}
+.md pre{background:var(--code-bg);border:1px solid var(--bd);border-radius:8px;padding:14px 16px;overflow:auto;position:relative}
+.md pre code{background:none;padding:0;font-size:13px;line-height:1.6}
+.md pre .copy{position:absolute;top:6px;right:6px;font-size:11px;padding:2px 8px;border:1px solid var(--bd);background:var(--bg);opacity:0;transition:opacity .15s}
+.md pre:hover .copy{opacity:1}
+.md blockquote{border-left:4px solid var(--bd);padding:.2em 1em;color:var(--fg2)}
+.md table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}
+.md th,.md td{border:1px solid var(--bd);padding:6px 12px}
+.md th{background:var(--bg2);font-weight:600}
+.md tr:nth-child(2n) td{background:var(--bg2)}
+.md img{max-width:100%}
+.md hr{border:none;border-top:1px solid var(--bd);margin:2em 0}
+.md ul.contains-task-list,.md li.task-list-item{list-style:none}
+.md li.task-list-item{margin-left:-1.4em}
+.md input[type=checkbox]{margin-right:.5em;transform:translateY(1px)}
+.md .hljs{background:none;padding:0}
+
+@media (max-width:800px){ #side{display:none} #preview{padding:20px} }
+@media print{
+  #topbar,#tabs,#side,#editorWrap,#welcome,#toast{display:none!important}
+  #preview{overflow:visible;padding:0}
+  body,#main,#work{display:block;height:auto}
+}
+</style>
+</head>
+<body class="mode-split">
+<div id="topbar">
+  <div id="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15V9l2.5 3L12 9v6M15 12l2 3 2-3M17 9v6"/></svg>MD 에디터</div>
+  <button id="btnNew" title="새 파일 (Ctrl+N)">새 파일</button>
+  <button id="btnOpen" title="파일 열기 (Ctrl+O)">열기</button>
+  <button id="btnFolder" title="폴더 열기">폴더</button>
+  <button id="btnSave" title="저장 (Ctrl+S)">저장</button>
+  <button id="btnSaveAs" title="다른 이름으로 저장 (Ctrl+Shift+S)">다른 이름</button>
+  <span class="sep"></span>
+  <div class="seg">
+    <button data-mode="edit" title="편집만 (Ctrl+1)">편집</button>
+    <button data-mode="split" title="나란히 (Ctrl+2)">분할</button>
+    <button data-mode="view" title="보기만 (Ctrl+3)">보기</button>
+  </div>
+  <label class="autosave" title="파일에 변경 내용을 자동으로 저장"><input type="checkbox" id="autosave">자동 저장</label>
+  <span id="status"></span>
+  <span class="grow"></span>
+  <button id="btnSide" title="사이드바 (Ctrl+\)">사이드바</button>
+  <button id="btnPrint" title="인쇄 / PDF 저장">인쇄</button>
+  <button id="btnTheme" title="밝게/어둡게">테마</button>
+</div>
+<div id="tabs"></div>
+<div id="main">
+  <aside id="side">
+    <h4 id="recentH" style="display:none">최근 폴더</h4>
+    <div id="recent"></div>
+    <h4><span id="folderName">파일</span><button id="btnRefresh" title="폴더 새로고침" style="display:none">↻</button></h4>
+    <input id="filter" placeholder="파일 이름 검색" style="display:none">
+    <div id="filelist"><div class="empty-note">폴더를 열면 MD 파일 목록이 보입니다.</div></div>
+    <h4>목차</h4>
+    <div id="toc"></div>
+  </aside>
+  <div id="work">
+    <div id="editorWrap">
+      <div id="tb">
+        <button data-act="bold" title="굵게 (Ctrl+B)"><b>B</b></button>
+        <button data-act="italic" title="기울임 (Ctrl+I)"><i>I</i></button>
+        <button data-act="strike" title="취소선"><s>S</s></button>
+        <button data-act="code" title="인라인 코드 (Ctrl+E)">&lt;/&gt;</button>
+        <span class="s"></span>
+        <button data-act="h1" title="제목 1">H1</button>
+        <button data-act="h2" title="제목 2">H2</button>
+        <button data-act="h3" title="제목 3">H3</button>
+        <span class="s"></span>
+        <button data-act="ul" title="글머리 목록">• 목록</button>
+        <button data-act="ol" title="번호 목록">1. 목록</button>
+        <button data-act="task" title="체크리스트">☑ 할 일</button>
+        <button data-act="quote" title="인용">❝ 인용</button>
+        <span class="s"></span>
+        <button data-act="link" title="링크 (Ctrl+K)">🔗 링크</button>
+        <button data-act="image" title="이미지">🖼 이미지</button>
+        <button data-act="table" title="표">▦ 표</button>
+        <button data-act="codeblock" title="코드 블록">{ } 코드</button>
+        <button data-act="hr" title="구분선">―</button>
+        <span class="s"></span>
+        <button data-act="math" title="수식 블록">∑ 수식</button>
+        <button data-act="mermaid" title="Mermaid 다이어그램">◇ 다이어그램</button>
+      </div>
+      <div id="find">
+        <div class="row">
+          <input type="text" id="fq" placeholder="찾기 (Enter 다음, Shift+Enter 이전)">
+          <span id="fcount"></span>
+          <button class="tg" id="fcase" title="대소문자 구분">Aa</button>
+          <button class="tg" id="fre" title="정규식">.*</button>
+          <button id="fprev" title="이전">↑</button>
+          <button id="fnext" title="다음">↓</button>
+          <button id="ftoggle" title="바꾸기 열기 (Ctrl+H)">바꾸기</button>
+          <button id="fclose" title="닫기 (Esc)">✕</button>
+        </div>
+        <div class="row reprow">
+          <input type="text" id="fr" placeholder="바꿀 내용">
+          <button id="frone">바꾸기</button>
+          <button id="frall">모두 바꾸기</button>
+        </div>
+      </div>
+      <div id="edArea"><div id="backdrop"></div><textarea id="editor" spellcheck="false" placeholder="여기에 마크다운을 입력하세요"></textarea></div>
+    </div>
+    <div id="previewWrap"><div id="preview"><article class="md" id="md"></article></div></div>
+    <div id="welcome"><div class="box">
+      <h2>MD 파일을 여기에 끌어다 놓으세요</h2>
+      <p>여러 파일을 한 번에 놓을 수 있어요.<br>편집 후 <span class="kbd">Ctrl</span>+<span class="kbd">S</span> 로 원본 파일에 바로 저장됩니다.</p>
+      <div class="btns">
+        <button class="primary" id="wOpen">파일 열기</button>
+        <button id="wFolder">폴더 열기</button>
+        <button id="wNew">새 파일</button>
+      </div>
+      <div id="wRecent"></div>
+    </div></div>
+  </div>
+</div>
+<div id="dropmask">여기에 놓으면 열립니다</div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".md,.markdown,.mdx,.txt,text/markdown" multiple hidden>
+
+<script>/*MARKED*/</script>
+<script>/*PURIFY*/</script>
+<script>/*HLJS*/</script>
+<script>/*KATEXJS*/</script>
+<script type="text/x-lazy" id="mermaid-src">/*MERMAID*/</script>

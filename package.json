@@ -1,0 +1,13 @@
+{
+  "name": "md-editor",
+  "private": true,
+  "description": "단일 HTML MD 뷰어·에디터 빌드용 라이브러리",
+  "scripts": { "build": "python src/build.py" },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11",
+    "dompurify": "^3",
+    "katex": "^0.19",
+    "marked": "^18",
+    "mermaid": "^12"
+  }
+}
