@@ -65,6 +65,9 @@ button:disabled{opacity:.4;cursor:default;background:none}
 
 #work{flex:1;display:flex;min-width:0;position:relative}
 #editorWrap,#previewWrap{flex:1;min-width:0;display:flex;flex-direction:column}
+#previewWrap{position:relative}
+#copyprog{position:absolute;top:10px;right:26px;z-index:3;display:none;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--bd);border-radius:20px;background:var(--bg2);box-shadow:0 2px 8px rgba(0,0,0,.15);font-size:12.5px;font-weight:600}
+#copyprog button{padding:1px 8px;font-size:12px;border:1px solid var(--bd)}
 #editorWrap{border-right:1px solid var(--bd)}
 body.mode-view #editorWrap{display:none}
 body.mode-edit #previewWrap{display:none}
@@ -146,7 +149,8 @@ body.dragging #dropmask{display:flex}
 .md .hljs{background:none;padding:0}
 .md button{font:inherit;font-size:.9em;font-weight:600;padding:4px 12px;border:1px solid var(--accent);border-radius:7px;background:var(--accent);color:#fff;cursor:pointer;vertical-align:middle;min-width:84px}
 .md button:hover{filter:brightness(1.1);background:var(--accent)}
-.md button.ok{background:#16a34a;border-color:#16a34a}
+.md button.done{background:#16a34a;border-color:#16a34a;opacity:.85}
+.md button.done::after{content:" ✔"}
 .md button.bad{background:#dc2626;border-color:#dc2626}
 .md pre .copy{min-width:0;font-weight:400;background:var(--bg);color:var(--fg);border:1px solid var(--bd);padding:2px 8px;font-size:11px}
 
@@ -235,7 +239,7 @@ body.dragging #dropmask{display:flex}
       </div>
       <div id="edArea"><div id="backdrop"></div><textarea id="editor" spellcheck="false" placeholder="여기에 마크다운을 입력하세요"></textarea></div>
     </div>
-    <div id="previewWrap"><div id="preview"><article class="md" id="md"></article></div></div>
+    <div id="previewWrap"><div id="copyprog"><span id="copycount"></span><button id="copyreset" title="복사 표시 모두 지우기">초기화</button></div><div id="preview"><article class="md" id="md"></article></div></div>
     <div id="welcome"><div class="box">
       <h2>MD 파일을 여기에 끌어다 놓으세요</h2>
       <p>여러 파일을 한 번에 놓을 수 있어요.<br>편집 후 <span class="kbd">Ctrl</span>+<span class="kbd">S</span> 로 원본 파일에 바로 저장됩니다.</p>

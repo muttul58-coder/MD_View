@@ -91,7 +91,7 @@ async function copyText(text){
 const slug = s => s.toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu,'').replace(/\s+/g,'-');
 function render(){
   const gen=++renderGen;
-  const d = cur(); if(!d){ mdEl.innerHTML=''; $('#toc').innerHTML=''; return; }
+  const d = cur(); if(!d){ mdEl.innerHTML=''; $('#toc').innerHTML=''; refreshCopyUI(); return; }
   let html = marked.parse(d.text);
   html = DOMPurify.sanitize(html, {ADD_ATTR:['target']});
   mdEl.innerHTML = html;
@@ -119,20 +119,37 @@ function render(){
     toc.appendChild(t);
   });
   if(!toc.children.length) toc.innerHTML='<div class="empty-note">제목이 없어요</div>';
+  refreshCopyUI();
   drawMermaid(gen);
 }
 // 문서 안의 "복사" 버튼 (data-t / data-copy / data-clipboard-text 속성에 복사할 글자가 든 버튼)
+// 복사한 버튼은 초록색 + ✔ 로 계속 표시되고, 다시 렌더링하거나 창을 닫았다 열어도 유지됨
+const copyKey = b => b.dataset.t ?? b.dataset.copy ?? b.dataset.clipboardText;
+function refreshCopyUI(){
+  const d=cur(); const bs=[...mdEl.querySelectorAll('button')].filter(b=>!b.classList.contains('copy')&&copyKey(b)!=null);
+  let done=0; const seen=new Map();
+  // 같은 글자의 버튼이 여러 개여도 따로 표시되도록 "글자 + 몇 번째" 로 구분
+  bs.forEach(b=>{ const k=copyKey(b), n=(seen.get(k)||0)+1; seen.set(k,n); b.dataset.ck=k+'\u0000'+n;
+    const on=!!(d&&d.copied.has(b.dataset.ck)); b.classList.toggle('done',on); if(on) done++; });
+  const box=$('#copyprog');
+  box.style.display=bs.length?'flex':'none';
+  $('#copycount').textContent=`복사 ${done} / ${bs.length}`;
+  $('#copyreset').style.display=done?'':'none';
+  if(bs.length&&done===bs.length) $('#copycount').textContent+=' · 모두 완료 ✔';
+}
 mdEl.addEventListener('click', async e=>{
   const b=e.target.closest('button'); if(!b||b.classList.contains('copy')||!mdEl.contains(b)) return;
-  const txt=b.dataset.t ?? b.dataset.copy ?? b.dataset.clipboardText;
+  const txt=copyKey(b);
   if(txt==null) return;
   e.preventDefault();
   const ok=await copyText(txt);
+  if(ok){ const d=cur(); if(d&&b.dataset.ck){ d.copied.add(b.dataset.ck); saveSession(); } refreshCopyUI(); return; }
   if(b.dataset.orig==null) b.dataset.orig=b.textContent;
-  b.textContent=ok?'✔ 복사됨':'✖ 복사 실패'; b.classList.toggle('ok',ok); b.classList.toggle('bad',!ok);
-  clearTimeout(b._t); b._t=setTimeout(()=>{ b.textContent=b.dataset.orig; b.classList.remove('ok','bad'); },ok?1500:3000);
-  if(!ok) toast('복사하지 못했어요. 글자를 선택해서 Ctrl+C 해 주세요');
+  b.textContent='✖ 복사 실패'; b.classList.add('bad');
+  clearTimeout(b._t); b._t=setTimeout(()=>{ b.textContent=b.dataset.orig; b.classList.remove('bad'); },3000);
+  toast('복사하지 못했어요. 글자를 선택해서 Ctrl+C 해 주세요');
 });
+$('#copyreset').onclick=()=>{ const d=cur(); if(d&&confirm('복사 표시를 모두 지울까요?')){ d.copied.clear(); saveSession(); refreshCopyUI(); } };
 mdEl.addEventListener('change', e=>{
   const cb=e.target; if(cb.type!=='checkbox') return;
   const d=cur(); let n=-1, idx=+cb.dataset.idx;
@@ -150,7 +167,7 @@ async function addDoc({name,text,handle=null,path=''}){
   if(!dup && handle){ for(const d of docs){ try{ if(d.handle && await d.handle.isSameEntry(handle)){ dup=d; break; } }catch(e){} } }
   if(dup){ activate(dup.id); return dup; }
   const n=normEol(text);
-  const d={id:++uid,name,text:n.text,saved:n.text,eol:n.eol,handle,path};
+  const d={id:++uid,name,text:n.text,saved:n.text,eol:n.eol,handle,path,copied:new Set()};
   docs.push(d); activate(d.id); saveSession(); return d;
 }
 function activate(id){
@@ -208,7 +225,7 @@ let st=null;
 function saveSession(){
   clearTimeout(st);
   st=setTimeout(()=>{
-    const data={active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,handle:d.handle,path:d.path}))};
+    const data={active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,copied:[...d.copied],handle:d.handle,path:d.path}))};
     idb.set('session',data).catch(()=>{});
   },400);
 }
@@ -222,7 +239,7 @@ async function restoreSession(){
       try{ if((await x.handle.queryPermission({mode:'read'}))==='granted'){ const n=normEol(await (await x.handle.getFile()).text()); x.text=x.saved=n.text; x.eol=n.eol; } }catch(e){}
     }
     if(x.text!==x.saved) unsaved++;
-    docs.push({id:++uid,name:x.name,text:x.text,saved:x.saved,eol:x.eol||'\n',handle:x.handle||null,path:x.path||''});
+    docs.push({id:++uid,name:x.name,text:x.text,saved:x.saved,eol:x.eol||'\n',copied:new Set(x.copied||[]),handle:x.handle||null,path:x.path||''});
   }
   const a=docs[s.active]||docs[0]; activate(a.id);
   toast(`지난번 연 파일 ${docs.length}개를 다시 열었어요`+(unsaved?` (저장 안 된 파일 ${unsaved}개)`:''));
@@ -599,7 +616,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('beforeunload',e=>{
   if(docs.some(d=>d.text!==d.saved)){
-    idb.set('session',{active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,handle:d.handle,path:d.path}))}).catch(()=>{});
+    idb.set('session',{active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,copied:[...d.copied],handle:d.handle,path:d.path}))}).catch(()=>{});
     e.preventDefault(); e.returnValue='';
   }
 });
