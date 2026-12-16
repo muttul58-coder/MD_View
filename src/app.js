@@ -75,6 +75,18 @@ async function drawMermaid(gen){
 }
 function setBox(b,o){ b.classList.remove('loading'); if(o.svg) b.innerHTML=o.svg; else b.innerHTML='<div class="render-err">다이어그램 오류: '+esc(o.err)+'</div>'; }
 
+/* ---------- 클립보드 복사 (권한이 없는 환경에서도 동작하도록 예비 방법 포함) ---------- */
+async function copyText(text){
+  try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); return true; } }catch(e){}
+  const ta=document.createElement('textarea');
+  ta.value=text; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(ta); const prev=document.activeElement;
+  ta.focus(); ta.select(); ta.setSelectionRange(0,text.length);
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+  ta.remove(); if(prev&&prev.focus) prev.focus({preventScroll:true});
+  return ok;
+}
+
 /* ---------- 렌더 ---------- */
 const slug = s => s.toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu,'').replace(/\s+/g,'-');
 function render(){
@@ -90,7 +102,10 @@ function render(){
   mdEl.querySelectorAll('pre code').forEach(c=>{
     try{ hljs.highlightElement(c); }catch(e){}
     const b=document.createElement('button'); b.className='copy'; b.textContent='복사';
-    b.onclick=()=>{navigator.clipboard.writeText(c.innerText); toast('복사했어요');};
+    b.onclick=async e=>{ e.preventDefault(); e.stopPropagation();
+      const ok=await copyText(c.textContent);
+      b.textContent=ok?'복사됨 ✓':'복사 실패'; toast(ok?'클립보드에 복사했어요':'복사하지 못했어요. 코드를 선택해서 Ctrl+C 해 주세요');
+      setTimeout(()=>b.textContent='복사',1500); };
     c.parentElement.appendChild(b);
   });
   mdEl.querySelectorAll('a[href]').forEach(a=>{ if(!a.getAttribute('href').startsWith('#')) a.target='_blank'; });
