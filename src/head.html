@@ -144,6 +144,11 @@ body.dragging #dropmask{display:flex}
 .md li.task-list-item{margin-left:-1.4em}
 .md input[type=checkbox]{margin-right:.5em;transform:translateY(1px)}
 .md .hljs{background:none;padding:0}
+.md button{font:inherit;font-size:.9em;font-weight:600;padding:4px 12px;border:1px solid var(--accent);border-radius:7px;background:var(--accent);color:#fff;cursor:pointer;vertical-align:middle;min-width:84px}
+.md button:hover{filter:brightness(1.1);background:var(--accent)}
+.md button.ok{background:#16a34a;border-color:#16a34a}
+.md button.bad{background:#dc2626;border-color:#dc2626}
+.md pre .copy{min-width:0;font-weight:400;background:var(--bg);color:var(--fg);border:1px solid var(--bd);padding:2px 8px;font-size:11px}
 
 @media (max-width:800px){ #side{display:none} #preview{padding:20px} }
 @media print{
@@ -156,7 +161,7 @@ body.dragging #dropmask{display:flex}
 <body class="mode-split">
 <div id="topbar">
   <div id="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15V9l2.5 3L12 9v6M15 12l2 3 2-3M17 9v6"/></svg>MD 에디터</div>
-  <button id="btnNew" title="새 파일 (Ctrl+N)">새 파일</button>
+  <button id="btnNew" title="새 파일">새 파일</button>
   <button id="btnOpen" title="파일 열기 (Ctrl+O)">열기</button>
   <button id="btnFolder" title="폴더 열기">폴더</button>
   <button id="btnSave" title="저장 (Ctrl+S)">저장</button>

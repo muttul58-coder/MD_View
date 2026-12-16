@@ -121,6 +121,18 @@ function render(){
   if(!toc.children.length) toc.innerHTML='<div class="empty-note">제목이 없어요</div>';
   drawMermaid(gen);
 }
+// 문서 안의 "복사" 버튼 (data-t / data-copy / data-clipboard-text 속성에 복사할 글자가 든 버튼)
+mdEl.addEventListener('click', async e=>{
+  const b=e.target.closest('button'); if(!b||b.classList.contains('copy')||!mdEl.contains(b)) return;
+  const txt=b.dataset.t ?? b.dataset.copy ?? b.dataset.clipboardText;
+  if(txt==null) return;
+  e.preventDefault();
+  const ok=await copyText(txt);
+  if(b.dataset.orig==null) b.dataset.orig=b.textContent;
+  b.textContent=ok?'✔ 복사됨':'✖ 복사 실패'; b.classList.toggle('ok',ok); b.classList.toggle('bad',!ok);
+  clearTimeout(b._t); b._t=setTimeout(()=>{ b.textContent=b.dataset.orig; b.classList.remove('ok','bad'); },ok?1500:3000);
+  if(!ok) toast('복사하지 못했어요. 글자를 선택해서 Ctrl+C 해 주세요');
+});
 mdEl.addEventListener('change', e=>{
   const cb=e.target; if(cb.type!=='checkbox') return;
   const d=cur(); let n=-1, idx=+cb.dataset.idx;
@@ -130,10 +142,15 @@ mdEl.addEventListener('change', e=>{
 
 /* ---------- 문서 관리 ---------- */
 const cur = () => docs.find(d=>d.id===active);
-function addDoc({name,text,handle=null,path='',saved}){
-  const dup = docs.find(d=> (path && d.path===path) || (!path && handle && d.handle===handle));
+// 줄바꿈(CRLF)은 편집 중에는 LF로 통일하고, 저장할 때 원래대로 되돌림
+const normEol = s => { const crlf=/\r\n/.test(s); return {text:s.replace(/\r\n/g,'\n'), eol:crlf?'\r\n':'\n'}; };
+const withEol = (s,eol) => eol==='\r\n' ? s.replace(/\n/g,'\r\n') : s;
+async function addDoc({name,text,handle=null,path=''}){
+  let dup = path && docs.find(d=>d.path===path);
+  if(!dup && handle){ for(const d of docs){ try{ if(d.handle && await d.handle.isSameEntry(handle)){ dup=d; break; } }catch(e){} } }
   if(dup){ activate(dup.id); return dup; }
-  const d={id:++uid,name,text,saved:saved??text,handle,path};
+  const n=normEol(text);
+  const d={id:++uid,name,text:n.text,saved:n.text,eol:n.eol,handle,path};
   docs.push(d); activate(d.id); saveSession(); return d;
 }
 function activate(id){
@@ -191,7 +208,7 @@ let st=null;
 function saveSession(){
   clearTimeout(st);
   st=setTimeout(()=>{
-    const data={active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,handle:d.handle,path:d.path}))};
+    const data={active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,handle:d.handle,path:d.path}))};
     idb.set('session',data).catch(()=>{});
   },400);
 }
@@ -202,10 +219,10 @@ async function restoreSession(){
   for(const x of s.docs){
     // 저장된 상태였고 권한이 있으면 디스크에서 최신 내용을 다시 읽음
     if(x.handle && x.text===x.saved){
-      try{ if((await x.handle.queryPermission({mode:'read'}))==='granted'){ const t=await (await x.handle.getFile()).text(); x.text=x.saved=t; } }catch(e){}
+      try{ if((await x.handle.queryPermission({mode:'read'}))==='granted'){ const n=normEol(await (await x.handle.getFile()).text()); x.text=x.saved=n.text; x.eol=n.eol; } }catch(e){}
     }
     if(x.text!==x.saved) unsaved++;
-    docs.push({id:++uid,name:x.name,text:x.text,saved:x.saved,handle:x.handle||null,path:x.path||''});
+    docs.push({id:++uid,name:x.name,text:x.text,saved:x.saved,eol:x.eol||'\n',handle:x.handle||null,path:x.path||''});
   }
   const a=docs[s.active]||docs[0]; activate(a.id);
   toast(`지난번 연 파일 ${docs.length}개를 다시 열었어요`+(unsaved?` (저장 안 된 파일 ${unsaved}개)`:''));
@@ -225,7 +242,7 @@ function scheduleAutosave(d){
       let p=await d.handle.queryPermission({mode:'readwrite'});
       if(p!=='granted') p=await d.handle.requestPermission({mode:'readwrite'});
       if(p!=='granted') throw new Error('권한 없음');
-      const text=d.text; await writeTo(d.handle,text); d.saved=text;
+      const text=d.text; await writeTo(d.handle,text,d.eol); d.saved=text;
       statusNote='자동 저장 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
       drawTabs(); updateUI(); saveSession();
     }catch(e){ statusNote='자동 저장 대기: Ctrl+S로 한 번 저장해 주세요'; updateUI(); }
@@ -242,9 +259,9 @@ async function openFiles(){
   } else $('#fileInput').click();
 }
 async function openHandle(h,path=''){
-  const f=await h.getFile(); addDoc({name:f.name,text:await f.text(),handle:h,path:path||''});
+  const f=await h.getFile(); await addDoc({name:f.name,text:await f.text(),handle:h,path:path||''});
 }
-$('#fileInput').onchange=async e=>{ for(const f of e.target.files) addDoc({name:f.name,text:await f.text()}); e.target.value=''; };
+$('#fileInput').onchange=async e=>{ for(const f of e.target.files) await addDoc({name:f.name,text:await f.text()}); e.target.value=''; };
 
 /* ---------- 폴더 + 최근 폴더 ---------- */
 let recent=[];   // [{name,handle}]
@@ -342,7 +359,7 @@ addEventListener('drop',async e=>{
     if(h&&h.kind==='directory'){ await useFolder(h); continue; }
     const f=files[k]; if(!f) continue;
     if(!MD_RE.test(f.name)&&!f.type.startsWith('text')){ toast(f.name+': 텍스트/MD 파일이 아니에요'); continue; }
-    addDoc({name:f.name,text:await f.text(),handle:h&&h.kind==='file'?h:null});
+    await addDoc({name:f.name,text:await f.text(),handle:h&&h.kind==='file'?h:null});
   }
 });
 
@@ -354,19 +371,19 @@ async function save(as=false){
       if(d.handle.requestPermission && (await d.handle.queryPermission({mode:'readwrite'}))!=='granted'){
         if((await d.handle.requestPermission({mode:'readwrite'}))!=='granted') throw new Error('쓰기 권한이 없어요');
       }
-      await writeTo(d.handle,d.text);
+      await writeTo(d.handle,d.text,d.eol);
     } else if('showSaveFilePicker' in window){
       const h=await showSaveFilePicker({suggestedName:d.name.match(/\.\w+$/)?d.name:d.name+'.md',types:FILE_TYPES});
-      await writeTo(h,d.text); d.handle=h; d.name=h.name; d.path='';
+      await writeTo(h,d.text,d.eol); d.handle=h; d.name=h.name; d.path='';
     } else {
       const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([d.text],{type:'text/markdown;charset=utf-8'}));
+      a.href=URL.createObjectURL(new Blob([withEol(d.text,d.eol)],{type:'text/markdown;charset=utf-8'}));
       a.download=d.name.match(/\.\w+$/)?d.name:d.name+'.md'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     }
     d.saved=d.text; statusNote=''; drawTabs(); updateUI(); saveSession(); toast('저장했어요: '+d.name);
   }catch(e){ if(e.name!=='AbortError') toast('저장 실패: '+e.message); }
 }
-async function writeTo(h,text){ const w=await h.createWritable(); await w.write(text); await w.close(); }
+async function writeTo(h,text,eol='\n'){ const w=await h.createWritable(); await w.write(withEol(text,eol)); await w.close(); }
 
 /* ---------- 찾기 / 바꾸기 ---------- */
 const F={open:false,m:[],i:-1,cs:false,re:false,t:null};
@@ -582,7 +599,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('beforeunload',e=>{
   if(docs.some(d=>d.text!==d.saved)){
-    idb.set('session',{active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,handle:d.handle,path:d.path}))}).catch(()=>{});
+    idb.set('session',{active:docs.findIndex(d=>d.id===active), docs:docs.map(d=>({name:d.name,text:d.text,saved:d.saved,eol:d.eol,handle:d.handle,path:d.path}))}).catch(()=>{});
     e.preventDefault(); e.returnValue='';
   }
 });
